@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teleprompter</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #121714;
+        --panel: rgba(19, 24, 21, 0.94);
+        --line: rgba(205, 219, 198, 0.18);
+        --text: #f0efe8;
+        --muted: #b7b8ad;
+        --accent: #b8d49b;
+        --accent-strong: #d7edbd;
+        --shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background:
+          radial-gradient(circle at top, rgba(184, 212, 155, 0.16), transparent 30%),
+          linear-gradient(180deg, #17201b 0%, #0f1412 100%);
+        color: var(--text);
+        font-family: "Trebuchet MS", "Avenir Next", sans-serif;
+      }
+
+      body {
+        min-height: 100vh;
+      }
+
+      button,
+      select,
+      input {
+        font: inherit;
+      }
+
+      .app-shell {
+        min-height: 100vh;
+        padding: 0.55rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+      }
+
+      .app-header,
+      .control-pad {
+        border: 1px solid var(--line);
+        border-radius: 1rem;
+        background: var(--panel);
+        backdrop-filter: blur(14px);
+        box-shadow: var(--shadow);
+      }
+
+      .app-header {
+        padding: 0.7rem 0.9rem;
+      }
+
+      .header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      .header-brand {
+        min-width: 0;
+      }
+
+      .header-brand h1 {
+        margin: 0;
+        font-size: 1.15rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .header-brand p {
+        margin: 0.2rem 0 0;
+        color: var(--muted);
+        font-size: 0.82rem;
+        max-width: min(52vw, 34rem);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .header-controls {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+      }
+
+      .header-controls button,
+      .pad-button,
+      select {
+        border: 1px solid rgba(215, 237, 189, 0.28);
+        background: linear-gradient(180deg, rgba(43, 59, 49, 0.95), rgba(26, 34, 29, 0.95));
+        color: var(--text);
+        border-radius: 0.8rem;
+        transition:
+          transform 120ms ease,
+          border-color 120ms ease,
+          background 120ms ease;
+      }
+
+      .header-controls button,
+      select {
+        padding: 0.5rem 0.8rem;
+      }
+
+      .header-controls button:hover,
+      .pad-button:hover,
+      select:hover,
+      .header-controls button:focus-visible,
+      .pad-button:focus-visible,
+      select:focus-visible {
+        border-color: rgba(215, 237, 189, 0.6);
+        transform: translateY(-1px);
+        outline: none;
+      }
+
+      .checkbox-control,
+      .select-control {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        color: var(--muted);
+      }
+
+      .checkbox-control input {
+        accent-color: var(--accent);
+      }
+
+      .app-main {
+        flex: 1;
+        min-height: 0;
+      }
+
+      .teleprompter-stage {
+        position: relative;
+        min-height: 0;
+      }
+
+      .teleprompter-viewport {
+        position: relative;
+        height: max(24rem, calc(100dvh - 6.75rem));
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 1rem;
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 18%),
+          linear-gradient(180deg, rgba(9, 12, 10, 0.72), rgba(9, 12, 10, 0.96)),
+          repeating-linear-gradient(
+            180deg,
+            transparent 0,
+            transparent 36px,
+            rgba(184, 212, 155, 0.03) 36px,
+            rgba(184, 212, 155, 0.03) 37px
+          );
+        box-shadow: var(--shadow);
+      }
+
+      .teleprompter-viewport::before,
+      .teleprompter-viewport::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        height: 14%;
+        pointer-events: none;
+        z-index: 2;
+      }
+
+      .teleprompter-viewport::before {
+        top: 0;
+        background: linear-gradient(180deg, rgba(9, 12, 10, 0.94), transparent);
+      }
+
+      .teleprompter-viewport::after {
+        bottom: 0;
+        background: linear-gradient(0deg, rgba(9, 12, 10, 0.96), transparent);
+      }
+
+      .teleprompter-flow {
+        position: absolute;
+        inset: 0;
+        padding: 2.5rem 4.5rem 35vh;
+        will-change: transform;
+      }
+
+      .teleprompter-text {
+        transform-origin: center top;
+        font-family: "Baskerville", "Palatino Linotype", "Book Antiqua", serif;
+        font-size: 3.5rem;
+        line-height: 1.45;
+        letter-spacing: 0.01em;
+        text-wrap: pretty;
+      }
+
+      .teleprompter-text.mirrored {
+        transform: scaleX(-1);
+      }
+
+      .teleprompter-text :first-child {
+        margin-top: 0;
+      }
+
+      .teleprompter-text p,
+      .teleprompter-text ul,
+      .teleprompter-text ol,
+      .teleprompter-text blockquote,
+      .teleprompter-text pre {
+        margin: 0 0 1.1em;
+      }
+
+      .teleprompter-text h1,
+      .teleprompter-text h2,
+      .teleprompter-text h3,
+      .teleprompter-text h4,
+      .teleprompter-text h5,
+      .teleprompter-text h6 {
+        margin: 0 0 0.55em;
+        line-height: 1.15;
+      }
+
+      .teleprompter-text h1 {
+        font-size: 1.3em;
+      }
+
+      .teleprompter-text h2 {
+        font-size: 1.18em;
+      }
+
+      .teleprompter-text h3 {
+        font-size: 1.08em;
+      }
+
+      .teleprompter-text ul,
+      .teleprompter-text ol {
+        padding-left: 1.1em;
+      }
+
+      .teleprompter-text blockquote {
+        padding-left: 0.8em;
+        border-left: 3px solid rgba(215, 237, 189, 0.4);
+        color: #d9ddd1;
+      }
+
+      .teleprompter-text pre,
+      .teleprompter-text code {
+        font-family: "Courier Prime", "Courier New", monospace;
+      }
+
+      .teleprompter-text pre {
+        padding: 0.8em 1em;
+        border-radius: 0.6rem;
+        background: rgba(255, 255, 255, 0.06);
+        overflow-x: auto;
+      }
+
+      .teleprompter-text a {
+        color: var(--accent-strong);
+      }
+
+      .teleprompter-text hr {
+        border: 0;
+        border-top: 1px solid rgba(215, 237, 189, 0.25);
+        margin: 1.25em 0;
+      }
+
+      .pdf-layer {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background: rgba(9, 12, 10, 0.96);
+        overflow: hidden;
+      }
+
+      .pdf-frame {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #1a1f1c;
+        transform-origin: center center;
+      }
+
+      .pdf-frame.mirrored {
+        transform: scaleX(-1);
+      }
+
+      .teleprompter-viewport.pdf-mode {
+        background: rgba(9, 12, 10, 0.96);
+      }
+
+      .teleprompter-viewport.pdf-mode::before,
+      .teleprompter-viewport.pdf-mode::after {
+        display: none;
+      }
+
+      .control-pad {
+        position: absolute;
+        right: 1rem;
+        bottom: 1rem;
+        z-index: 3;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(5.75rem, 1fr));
+        gap: 0.75rem;
+        padding: 0.9rem;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(0.75rem);
+        transition:
+          opacity 140ms ease,
+          transform 140ms ease;
+      }
+
+      .control-pad.visible {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0);
+      }
+
+      .pad-button {
+        min-height: 5.75rem;
+        padding: 1rem;
+        font-size: 1rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .pad-button.active {
+        background: linear-gradient(180deg, rgba(87, 117, 81, 0.98), rgba(42, 58, 38, 0.98));
+        border-color: rgba(215, 237, 189, 0.72);
+      }
+
+      @media (max-width: 980px) {
+        .control-pad {
+          grid-template-columns: repeat(4, 1fr);
+        }
+
+        .teleprompter-flow {
+          padding-inline: 2rem;
+        }
+
+        .teleprompter-text {
+          font-size: 2.7rem;
+        }
+      }
+
+      @media (max-width: 680px) {
+        .app-shell {
+          padding: 0.4rem;
+        }
+
+        .app-header {
+          padding: 0.7rem;
+        }
+
+        .header-controls {
+          width: 100%;
+        }
+
+        .header-controls button,
+        .select-control,
+        .select-control select {
+          width: 100%;
+        }
+
+        .teleprompter-viewport {
+          height: calc(100dvh - 11.25rem);
+        }
+
+        .teleprompter-flow {
+          padding: 1.35rem 1.2rem 30vh;
+        }
+
+        .teleprompter-text {
+          font-size: 2rem;
+          line-height: 1.38;
+        }
+
+        .control-pad {
+          left: 0.75rem;
+          right: 0.75rem;
+          bottom: 0.75rem;
+          grid-template-columns: repeat(2, 1fr);
+        }
+
+        .pad-button {
+          min-height: 4.5rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="header-row">
+          <div class="header-brand">
+            <h1>Teleprompter</h1>
+            <p id="file-name">No markdown file loaded</p>
+          </div>
+          <div class="header-controls">
+            <button id="load-button" type="button">Load File</button>
+            <button id="controls-toggle" type="button" aria-expanded="false">Show Controls</button>
+            <label class="checkbox-control">
+              <input id="mirror-toggle" type="checkbox" checked />
+              <span>Mirror</span>
+            </label>
+            <button id="reload-button" type="button" title="Reload current script (R)">
+              Reload
+            </button>
+            <label class="select-control" for="speed-select">
+              <span>Speed</span>
+              <select id="speed-select">
+                <option value="30">Slow</option>
+                <option value="60" selected>Medium</option>
+                <option value="120">Fast</option>
+                <option value="200">Very Fast</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <input
+          id="file-input"
+          type="file"
+          accept=".md,.markdown,.pdf,text/markdown,text/plain,application/pdf"
+          hidden
+        />
+      </header>
+
+      <main class="app-main">
+        <section class="teleprompter-stage">
+          <div id="teleprompter-viewport" class="teleprompter-viewport">
+            <div id="teleprompter-flow" class="teleprompter-flow">
+              <article id="teleprompter-text" class="teleprompter-text"></article>
+            </div>
+            <div id="pdf-layer" class="pdf-layer" hidden>
+              <iframe id="pdf-frame" class="pdf-frame" title="Loaded PDF document"></iframe>
+            </div>
+          </div>
+        </section>
+
+        <aside id="control-pad" class="control-pad" aria-label="Teleprompter controls" hidden>
+          <button id="up-button" type="button" class="pad-button pad-up" aria-label="Move text down">
+            Up
+          </button>
+          <button
+            id="left-button"
+            type="button"
+            class="pad-button pad-left"
+            aria-label="Make text smaller"
+          >
+            Left
+          </button>
+          <button
+            id="down-button"
+            type="button"
+            class="pad-button pad-down"
+            aria-label="Move text up"
+          >
+            Down
+          </button>
+          <button
+            id="right-button"
+            type="button"
+            class="pad-button pad-right"
+            aria-label="Make text bigger"
+          >
+            Right
+          </button>
+        </aside>
+      </main>
+    </div>
+
+    <script>
+      const elements = {
+        fileInput: document.getElementById("file-input"),
+        fileName: document.getElementById("file-name"),
+        loadButton: document.getElementById("load-button"),
+        controlsToggle: document.getElementById("controls-toggle"),
+        controlPad: document.getElementById("control-pad"),
+        mirrorToggle: document.getElementById("mirror-toggle"),
+        reloadButton: document.getElementById("reload-button"),
+        speedSelect: document.getElementById("speed-select"),
+        viewport: document.getElementById("teleprompter-viewport"),
+        flow: document.getElementById("teleprompter-flow"),
+        text: document.getElementById("teleprompter-text"),
+        pdfLayer: document.getElementById("pdf-layer"),
+        pdfFrame: document.getElementById("pdf-frame"),
+        upButton: document.getElementById("up-button"),
+        downButton: document.getElementById("down-button"),
+        leftButton: document.getElementById("left-button"),
+        rightButton: document.getElementById("right-button"),
+      };
+
+      const initialMarkdown = `# Ready
+
+Load a markdown or PDF file to start.
+
+- Use **Down** to expose new text.
+- Use **Up** to bring previous text back.
+- Use **Shift + Up/Down** for much larger jumps.
+- Use **Left** and **Right** to resize the script.
+- Toggle **Mirror** if you need a reflected display.
+- PDFs use the browser's built-in viewer and can also be mirrored.
+- Press **R** or use **Reload** to reset the current script.
+`;
+
+      const state = {
+        mode: "markdown",
+        markdownSource: initialMarkdown,
+        fileName: "",
+        pdfUrl: "",
+        mirrored: true,
+        fontSize: 56,
+        minFontSize: 28,
+        maxFontSize: 120,
+        speed: Number(elements.speedSelect.value),
+        offset: 0,
+        minOffset: 0,
+        maxOffset: 0,
+        controlsVisible: false,
+        activeScrollDirection: 0,
+        animationFrame: null,
+        lastFrameTime: null,
+      };
+
+      const keyStepMultiplier = 0.45;
+      const keyJumpViewportFraction = 0.4;
+
+      function escapeHtml(value) {
+        return value
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+      }
+
+      function parseInline(text) {
+        const codeTokens = [];
+        const withCodeTokens = text.replace(/`([^`]+)`/g, (_, code) => {
+          const token = `\u0000${codeTokens.length}\u0000`;
+          codeTokens.push(`<code>${escapeHtml(code)}</code>`);
+          return token;
+        });
+
+        let html = escapeHtml(withCodeTokens);
+
+        html = html.replace(
+          /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+          (_match, label, url) =>
+            `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer noopener">${label}</a>`,
+        );
+        html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+        html = html.replace(/__(.+?)__/g, "<strong>$1</strong>");
+        html = html.replace(/\*(.+?)\*/g, "<em>$1</em>");
+        html = html.replace(/_(.+?)_/g, "<em>$1</em>");
+        html = html.replace(/~~(.+?)~~/g, "<del>$1</del>");
+
+        return html.replace(/\u0000(\d+)\u0000/g, (_match, index) => codeTokens[Number(index)]);
+      }
+
+      function isSpecialBlock(line) {
+        return (
+          /^#{1,6}\s+/.test(line) ||
+          /^```/.test(line) ||
+          /^(?:[-*+]\s+|\d+\.\s+)/.test(line) ||
+          /^>\s?/.test(line) ||
+          /^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)
+        );
+      }
+
+      function parseMarkdown(markdown) {
+        const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+        const blocks = [];
+
+        for (let index = 0; index < lines.length; index += 1) {
+          const trimmed = lines[index].trim();
+
+          if (!trimmed) {
+            continue;
+          }
+
+          const fenceMatch = trimmed.match(/^```(\w+)?\s*$/);
+          if (fenceMatch) {
+            const codeLines = [];
+            index += 1;
+
+            while (index < lines.length && !lines[index].trim().startsWith("```")) {
+              codeLines.push(lines[index]);
+              index += 1;
+            }
+
+            const languageClass = fenceMatch[1] ? ` class="language-${escapeHtml(fenceMatch[1])}"` : "";
+            blocks.push(`<pre><code${languageClass}>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+            continue;
+          }
+
+          const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)$/);
+          if (headingMatch) {
+            const level = headingMatch[1].length;
+            blocks.push(`<h${level}>${parseInline(headingMatch[2].trim())}</h${level}>`);
+            continue;
+          }
+
+          if (/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(trimmed)) {
+            blocks.push("<hr />");
+            continue;
+          }
+
+          if (/^>\s?/.test(trimmed)) {
+            const quoteLines = [];
+
+            while (index < lines.length && /^>\s?/.test(lines[index].trim())) {
+              quoteLines.push(lines[index].trim().replace(/^>\s?/, ""));
+              index += 1;
+            }
+
+            index -= 1;
+            blocks.push(`<blockquote><p>${parseInline(quoteLines.join(" "))}</p></blockquote>`);
+            continue;
+          }
+
+          if (/^[-*+]\s+/.test(trimmed)) {
+            const items = [];
+
+            while (index < lines.length && /^[-*+]\s+/.test(lines[index].trim())) {
+              items.push(`<li>${parseInline(lines[index].trim().replace(/^[-*+]\s+/, ""))}</li>`);
+              index += 1;
+            }
+
+            index -= 1;
+            blocks.push(`<ul>${items.join("")}</ul>`);
+            continue;
+          }
+
+          if (/^\d+\.\s+/.test(trimmed)) {
+            const items = [];
+
+            while (index < lines.length && /^\d+\.\s+/.test(lines[index].trim())) {
+              items.push(`<li>${parseInline(lines[index].trim().replace(/^\d+\.\s+/, ""))}</li>`);
+              index += 1;
+            }
+
+            index -= 1;
+            blocks.push(`<ol>${items.join("")}</ol>`);
+            continue;
+          }
+
+          const paragraphLines = [trimmed];
+          index += 1;
+
+          while (index < lines.length) {
+            const candidate = lines[index].trim();
+
+            if (!candidate || isSpecialBlock(candidate)) {
+              index -= 1;
+              break;
+            }
+
+            paragraphLines.push(candidate);
+            index += 1;
+          }
+
+          if (index >= lines.length) {
+            index = lines.length;
+          }
+
+          blocks.push(`<p>${parseInline(paragraphLines.join(" "))}</p>`);
+        }
+
+        return blocks.join("");
+      }
+
+      function setMirror(enabled) {
+        state.mirrored = enabled;
+        elements.text.classList.toggle("mirrored", enabled);
+        elements.pdfFrame.classList.toggle("mirrored", enabled);
+      }
+
+      function setMode(mode) {
+        state.mode = mode;
+        const isMarkdown = mode === "markdown";
+        elements.flow.hidden = !isMarkdown;
+        elements.pdfLayer.hidden = isMarkdown;
+        elements.viewport.classList.toggle("pdf-mode", !isMarkdown);
+      }
+
+      function setControlsVisible(visible) {
+        state.controlsVisible = visible;
+        elements.controlPad.hidden = !visible;
+        elements.controlPad.classList.toggle("visible", visible);
+        elements.controlsToggle.setAttribute("aria-expanded", String(visible));
+        elements.controlsToggle.textContent = visible ? "Hide Controls" : "Show Controls";
+      }
+
+      function clampOffset(nextOffset) {
+        return Math.min(state.maxOffset, Math.max(state.minOffset, nextOffset));
+      }
+
+      function applyOffset() {
+        elements.flow.style.transform = `translateY(${state.offset}px)`;
+      }
+
+      function measureBounds() {
+        if (state.mode !== "markdown") {
+          state.maxOffset = 0;
+          state.minOffset = 0;
+          state.offset = 0;
+          applyOffset();
+          return;
+        }
+
+        const viewportHeight = elements.viewport.clientHeight;
+        const contentHeight = elements.flow.scrollHeight;
+        const availableScroll = Math.max(0, contentHeight - viewportHeight);
+
+        state.maxOffset = 0;
+        state.minOffset = -availableScroll;
+        state.offset = clampOffset(state.offset);
+        applyOffset();
+      }
+
+      function renderMarkdown(resetScroll = true) {
+        setMode("markdown");
+        elements.text.innerHTML = parseMarkdown(state.markdownSource);
+        elements.fileName.textContent = state.fileName || "Loaded from browser memory";
+
+        if (resetScroll) {
+          state.offset = 0;
+        }
+
+        requestAnimationFrame(measureBounds);
+      }
+
+      function revokePdfUrl() {
+        if (!state.pdfUrl) {
+          return;
+        }
+
+        URL.revokeObjectURL(state.pdfUrl);
+        state.pdfUrl = "";
+      }
+
+      function renderPdf(forceReload = false) {
+        if (!state.pdfUrl) {
+          return;
+        }
+
+        setMode("pdf");
+        elements.fileName.textContent = state.fileName || "Loaded PDF";
+        state.offset = 0;
+        applyOffset();
+
+        const applyPdfSource = () => {
+          elements.pdfFrame.src = `${state.pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&zoom=page-width`;
+        };
+
+        if (forceReload) {
+          elements.pdfFrame.src = "about:blank";
+          requestAnimationFrame(applyPdfSource);
+          return;
+        }
+
+        applyPdfSource();
+      }
+
+      function applyFontSize() {
+        elements.text.style.fontSize = `${state.fontSize}px`;
+        requestAnimationFrame(measureBounds);
+      }
+
+      function setSpeed(nextSpeed) {
+        state.speed = Number(nextSpeed);
+      }
+
+      function stepScroll(direction, multiplier = keyStepMultiplier) {
+        if (state.mode !== "markdown") {
+          return;
+        }
+
+        state.offset = clampOffset(state.offset + direction * state.speed * multiplier);
+        applyOffset();
+      }
+
+      function jumpScroll(direction) {
+        if (state.mode !== "markdown") {
+          return;
+        }
+
+        const jumpDistance = Math.max(
+          elements.viewport.clientHeight * keyJumpViewportFraction,
+          state.speed * keyStepMultiplier * 6,
+        );
+        state.offset = clampOffset(state.offset + direction * jumpDistance);
+        applyOffset();
+      }
+
+      function adjustFontSize(direction) {
+        if (state.mode !== "markdown") {
+          return;
+        }
+
+        const nextSize = state.fontSize + direction * 4;
+        state.fontSize = Math.min(state.maxFontSize, Math.max(state.minFontSize, nextSize));
+        applyFontSize();
+      }
+
+      function tickScroll(timestamp) {
+        if (!state.activeScrollDirection) {
+          state.animationFrame = null;
+          state.lastFrameTime = null;
+          return;
+        }
+
+        if (state.lastFrameTime === null) {
+          state.lastFrameTime = timestamp;
+        }
+
+        const elapsedSeconds = (timestamp - state.lastFrameTime) / 1000;
+        state.lastFrameTime = timestamp;
+        state.offset = clampOffset(state.offset + state.activeScrollDirection * state.speed * elapsedSeconds);
+        applyOffset();
+        state.animationFrame = requestAnimationFrame(tickScroll);
+      }
+
+      function startScroll(direction, button) {
+        state.activeScrollDirection = direction;
+        button.classList.add("active");
+
+        if (state.animationFrame === null) {
+          state.animationFrame = requestAnimationFrame(tickScroll);
+        }
+      }
+
+      function stopScroll(button) {
+        state.activeScrollDirection = 0;
+        button.classList.remove("active");
+      }
+
+      function isPdfFile(file) {
+        return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+      }
+
+      function handleLoadedFile(file) {
+        if (!file) {
+          return;
+        }
+
+        state.fileName = file.name;
+
+        if (isPdfFile(file)) {
+          revokePdfUrl();
+          state.pdfUrl = URL.createObjectURL(file);
+          renderPdf(true);
+          return;
+        }
+
+        if (state.mode === "pdf") {
+          elements.pdfFrame.src = "about:blank";
+        }
+
+        revokePdfUrl();
+        const reader = new FileReader();
+        reader.onload = () => {
+          state.markdownSource = String(reader.result || "");
+          renderMarkdown(true);
+        };
+        reader.readAsText(file);
+      }
+
+      elements.loadButton.addEventListener("click", () => {
+        elements.fileInput.click();
+      });
+
+      elements.controlsToggle.addEventListener("click", () => {
+        setControlsVisible(!state.controlsVisible);
+      });
+
+      elements.fileInput.addEventListener("change", (event) => {
+        handleLoadedFile(event.target.files?.[0]);
+        event.target.value = "";
+      });
+
+      elements.mirrorToggle.addEventListener("change", (event) => {
+        setMirror(event.target.checked);
+      });
+
+      elements.reloadButton.addEventListener("click", () => {
+        if (state.mode === "pdf") {
+          renderPdf(true);
+          return;
+        }
+
+        renderMarkdown(true);
+      });
+
+      elements.speedSelect.addEventListener("change", (event) => {
+        setSpeed(event.target.value);
+      });
+
+      elements.leftButton.addEventListener("click", () => {
+        adjustFontSize(-1);
+      });
+
+      elements.rightButton.addEventListener("click", () => {
+        adjustFontSize(1);
+      });
+
+      [
+        { button: elements.upButton, direction: 1 },
+        { button: elements.downButton, direction: -1 },
+      ].forEach(({ button, direction }) => {
+        button.addEventListener("click", () => {
+          stepScroll(direction);
+        });
+
+        button.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          button.setPointerCapture(event.pointerId);
+          startScroll(direction, button);
+        });
+
+        ["pointerup", "pointercancel", "pointerleave"].forEach((eventName) => {
+          button.addEventListener(eventName, () => {
+            stopScroll(button);
+          });
+        });
+      });
+
+      window.addEventListener("keydown", (event) => {
+        const target = event.target;
+        const isFormField = target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+
+        if (isFormField) {
+          return;
+        }
+
+        switch (event.key) {
+          case "ArrowUp":
+            event.preventDefault();
+            if (event.shiftKey) {
+              jumpScroll(1);
+            } else {
+              stepScroll(1, keyStepMultiplier);
+            }
+            break;
+          case "ArrowDown":
+            event.preventDefault();
+            if (event.shiftKey) {
+              jumpScroll(-1);
+            } else {
+              stepScroll(-1, keyStepMultiplier);
+            }
+            break;
+          case "ArrowLeft":
+            event.preventDefault();
+            adjustFontSize(-1);
+            break;
+          case "ArrowRight":
+            event.preventDefault();
+            adjustFontSize(1);
+            break;
+          case "r":
+          case "R":
+            event.preventDefault();
+            if (state.mode === "pdf") {
+              renderPdf(true);
+            } else {
+              renderMarkdown(true);
+            }
+            break;
+          case "Escape":
+            if (state.controlsVisible) {
+              event.preventDefault();
+              setControlsVisible(false);
+            }
+            break;
+          default:
+            break;
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        requestAnimationFrame(measureBounds);
+      });
+
+      window.addEventListener("beforeunload", () => {
+        revokePdfUrl();
+      });
+
+      setMirror(state.mirrored);
+      setMode("markdown");
+      setControlsVisible(false);
+      setSpeed(elements.speedSelect.value);
+      applyFontSize();
+      renderMarkdown(true);
+    </script>
+  </body>
+</html>
